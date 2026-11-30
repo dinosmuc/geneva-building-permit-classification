@@ -56,11 +56,15 @@ selection:
     camembert: nothing retuned
 
 teacher:
-  provider: deepseek
-  model: null
-  backup: {provider: apertus, model: swiss-ai/Apertus-v1.5-70B}
-  temperature: null
-  max_cost_eur: null
+  provider: anthropic
+  model: claude-sonnet-5-5
+  effort: medium
+  prompt: teacher/prompt.md
+  prices_usd_per_mtok:
+    input_tokens: 2.00
+    output_tokens: 10.00
+    cache_creation_input_tokens: 2.50
+    cache_read_input_tokens: 0.20
 
 training:
   seeds: [13, 42, 73]
