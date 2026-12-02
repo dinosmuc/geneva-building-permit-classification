@@ -9,6 +9,21 @@ from geneva_permits.prepare import prepare_records
 from geneva_permits.source import load_source, read_lock
 
 
+def pytest_addoption(parser):
+    parser.addoption(
+        "--real-bert",
+        action="store_true",
+        help="also run the checks with the real CamemBERTav2 (downloads it; meant for the GPU)",
+    )
+
+
+@pytest.fixture
+def real_bert(request):
+    """Skips unless pytest runs with --real-bert."""
+    if not request.config.getoption("--real-bert"):
+        pytest.skip("real CamemBERTav2 check; run with --real-bert")
+
+
 @pytest.fixture(scope="session")
 def raw():
     """The pinned snapshot; skipped locally when not fetched, a failure in CI."""
