@@ -63,6 +63,13 @@ def test_sequential_conditions_run_one_source_after_the_other():
     assert sources("o_then_p") == ["o"] * 6 + ["p"] * 4
 
 
+def test_the_restart_keeps_the_batches_of_p_then_o_and_splits_them_by_source():
+    assert batches("p_then_o_restart") == batches("p_then_o")
+    order_ = order.batch_order("p_then_o_restart", 10, 5, ORDER, 13)
+    assert order.stage_lengths("p_then_o_restart", order_) == [4, 6]
+    assert order.stage_lengths("p_then_o", order_) == [10]
+
+
 def test_mixed_interleaves_within_each_pass():
     mixed = sources("mixed")
     assert sorted(mixed[:5]) == sorted(mixed[5:]) == ["o"] * 3 + ["p"] * 2
@@ -126,6 +133,22 @@ def test_training_reads_no_test_record(toy, monkeypatch):
     assert not {"t1", "t2"} & set(seen)
 
 
+def test_the_restart_gives_the_original_labels_a_new_optimizer_and_schedule(toy, monkeypatch):
+    lengths = []
+    tools = camembert.training_tools
+
+    def recording(model, learning_rate, steps, settings, device):
+        lengths.append(steps)
+        return tools(model, learning_rate, steps, settings, device)
+
+    monkeypatch.setattr(camembert, "training_tools", recording)
+    conditions = ["p_then_o", "p_then_o_restart"]
+    order.run_order(TEXTS, P, RUN_SETTINGS | {"conditions": conditions})
+    assert lengths == [5, 2, 3]  # P: 2 batches, O: 3 batches
+    stored = order.runs(order.EXPERIMENT).set_index("params.condition")["params.stages"]
+    assert stored.to_dict() == {"p_then_o": "5", "p_then_o_restart": "2+3"}
+
+
 def test_the_reported_score_is_the_final_models(toy):
     order.run_order(TEXTS, P, RUN_SETTINGS)
     for _, run in order.runs(order.EXPERIMENT).iterrows():
@@ -143,6 +166,95 @@ def test_the_fingerprint_follows_every_teacher_label():
     assert order.fingerprint(settings, model, o, P, validation) != order.fingerprint(
         settings, model, o, changed, validation
     )
+
+
+TEST_TEXTS = pd.concat(
+    [
+        TEXTS,
+        pd.DataFrame(
+            {
+                "record_key": [f"t{i}" for i in range(6)],
+                "partition": ["test_recent"] * 4 + ["test_historical"] * 2,
+                "label": ["VIL", "REN", "PI", "REN", "NOU", "EQU"],
+                "text": ["villa", "bureaux", "jardin", "bureaux", "immeuble", "route"],
+            }
+        ),
+    ],
+    ignore_index=True,
+)
+PLAN = {
+    "partitions": ["test_recent", "test_historical"],
+    "primary_contrast": ["p_then_o", "o_only"],
+    "secondary_contrasts": [["o_only", "p_then_o"]],
+}
+
+
+@pytest.fixture
+def trained(toy, monkeypatch):
+    """The toy runs of every condition, to be scored from a clean tree."""
+    monkeypatch.setattr(order, "git_commit", lambda: "0" * 40)
+    monkeypatch.setattr(order, "dossiers", lambda rows: rows["record_key"])
+    order.run_order(TEST_TEXTS, P, RUN_SETTINGS)
+
+
+def test_the_test_scores_every_final_model_once_on_each_partition(trained):
+    table = order.run_test(TEST_TEXTS, P, RUN_SETTINGS, PLAN)
+    assert table.index.get_level_values("partition").unique().tolist() == PLAN["partitions"]
+    assert table.loc["test_recent"].index.get_level_values("model").unique().tolist() == [
+        "o_only",
+        "p_then_o",
+        "p_then_o - o_only",
+        "o_only - p_then_o",
+    ]
+    assert table.loc[("test_recent", "p_then_o - o_only", "macro_f1"), "comparison"] == "primary"
+    assert table.loc[("test_recent", "o_only - p_then_o", "f1_AFF"), "comparison"] == "secondary"
+    assert table["estimate"].between(-1, 1).all()
+    scored = order.runs(order.TEST_EXPERIMENT).set_index("tags.mlflow.runName")
+    assert sorted(scored.index) == sorted(
+        ["bootstrap"]
+        + [f"{p}-{c}-13" for p in PLAN["partitions"] for c in RUN_SETTINGS["conditions"]]
+    )
+    stored = order.runs(order.EXPERIMENT).set_index("params.condition")["run_id"]
+    assert scored.loc["test_recent-p_then_o-13", "params.trained_run"] == stored["p_then_o"]
+    predictions = mlflow.load_table(
+        "predictions_test_historical.json", run_ids=[scored.loc["bootstrap", "run_id"]]
+    )
+    assert predictions.columns.tolist() == ["record_key", "label", "o_only 13", "p_then_o 13"]
+    assert predictions["record_key"].tolist() == ["t4", "t5"]
+
+
+def test_the_test_is_scored_once_and_only_from_a_clean_tree(trained, monkeypatch):
+    order.run_test(TEST_TEXTS, P, RUN_SETTINGS, PLAN)
+    with pytest.raises(RuntimeError, match="already scored"):
+        order.run_test(TEST_TEXTS, P, RUN_SETTINGS, PLAN)
+    monkeypatch.setattr(order, "git_commit", lambda: "0" * 40 + "-dirty")
+    with pytest.raises(RuntimeError, match="uncommitted changes"):
+        order.run_test(TEST_TEXTS, P, RUN_SETTINGS, PLAN)
+
+
+def test_the_test_scores_only_models_of_the_current_data(trained):
+    changed = P.assign(label=P["label"].replace({"VIL": "REN"}))
+    with pytest.raises(RuntimeError, match="no finished run"):
+        order.run_test(TEST_TEXTS, changed, RUN_SETTINGS, PLAN)
+    assert order.runs(order.TEST_EXPERIMENT).empty
+
+
+def test_an_interrupted_attempt_is_deleted_and_the_rerun_tagged(trained):
+    order.set_experiment(order.TEST_EXPERIMENT)
+    mlflow.start_run(run_name="test_recent-o_only-13")
+    mlflow.end_run("FAILED")
+    order.run_test(TEST_TEXTS, P, RUN_SETTINGS, PLAN)
+    scored = order.runs(order.TEST_EXPERIMENT)
+    assert len(scored) == 5
+    assert scored["tags.rerun"].eq("after an interrupted attempt; 1 partial runs deleted").all()
+
+
+def test_the_test_plan_names_trained_conditions_and_puts_the_recent_test_first():
+    config = load_config()
+    plan = config["evaluation"]["order_test"]
+    pairs = [plan["primary_contrast"], *plan["secondary_contrasts"]]
+    assert {c for pair in pairs for c in pair} <= set(config["training"]["conditions"])
+    assert plan["partitions"] == ["test_recent", "test_historical"]
 
 
 def test_real_bert_sees_the_gpu(real_bert):

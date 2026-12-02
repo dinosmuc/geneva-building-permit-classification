@@ -88,6 +88,15 @@ def evaluate_test(args):
     print("per-class F1 intervals: table bootstrap.json of the bootstrap run")
 
 
+def evaluate_order(args):
+    table = order.run_test()
+    level = evaluate.BOOTSTRAP["level"]
+    print(f"training order: macro-F1 and accuracy with {level:.0%} percentile intervals")
+    headline = table.index.get_level_values("metric").isin(["macro_f1", "accuracy"])
+    print(table[headline].round(3).to_string())
+    print("per-class F1 intervals: tables bootstrap_<partition>.json of the bootstrap run")
+
+
 def predict_description(args):
     table = predict.classify(args.description)
     for text, row in table.iterrows():
@@ -142,6 +151,9 @@ def build_parser():
     actions.add_parser(
         "test", help="every model of config evaluation.test on the 2013 rows, with the bootstrap"
     ).set_defaults(handler=evaluate_test)
+    actions.add_parser(
+        "order", help="every training-order run on the test partitions, with the bootstrap"
+    ).set_defaults(handler=evaluate_order)
 
     prediction = areas.add_parser("predict", help="classify descriptions with the stored CamemBERT")
     prediction.add_argument("description", nargs="+", help="one or more descriptions, quoted")
