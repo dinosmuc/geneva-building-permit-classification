@@ -24,7 +24,8 @@ from geneva_permits.tracking import git_commit, log_evaluation, runs, set_experi
 
 EXPERIMENT = "order"
 TEST_EXPERIMENT = "order_test"  # the one scoring of the test partitions
-RESTARTED = {"p_then_o_restart": "p_then_o"}  # same batches, a new optimizer and schedule per stage
+# the batches of the sequential condition, with a new optimizer and schedule per stage
+RESTARTED = {"p_then_o_restart": "p_then_o", "o_then_p_restart": "o_then_p"}
 POOL_LABELS = TEACHER_DIR / "pool.json"
 USED = [
     "passes",
