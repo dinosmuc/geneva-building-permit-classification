@@ -1,8 +1,10 @@
 """Store the teacher's input as CSV: a stratified sample of labelled validation records for the
-pilot, or with --pool every record of the unlabelled pool for the full run.
+pilot, every labelled validation record with --validation, or every record of the unlabelled pool
+with --pool for the full run.
 
-    uv run python teacher/sample.py          ->  data/teacher/pilot.csv
-    uv run python teacher/sample.py --pool   ->  data/teacher/pool.csv
+    uv run python teacher/sample.py                ->  data/teacher/pilot.csv
+    uv run python teacher/sample.py --validation   ->  data/teacher/validation.csv
+    uv run python teacher/sample.py --pool         ->  data/teacher/pool.csv
 """
 
 import sys
@@ -17,13 +19,16 @@ SEED = 13
 OUT_DIR = PROJECT_ROOT / "data" / "teacher"
 
 
-def main(pool=False):
+def main(option=""):
     splits = load_splits().rename(columns={"DESCRIPTION": "description"}).sort_values("record_key")
-    if pool:
+    validation = splits[splits["partition"].eq(VALIDATION)]
+    if option == "--pool":
         rows = splits.loc[splits["partition"].eq(POOL), ["record_key", "description"]]
         path = OUT_DIR / "pool.csv"
+    elif option == "--validation":
+        rows = validation[["record_key", "label", "description"]]
+        path = OUT_DIR / "validation.csv"
     else:
-        validation = splits[splits["partition"].eq(VALIDATION)]
         rows = pd.concat(
             group.sample(n=min(PER_CLASS, len(group)), random_state=SEED)
             for _, group in validation.groupby("label")
@@ -35,4 +40,4 @@ def main(pool=False):
 
 
 if __name__ == "__main__":
-    main(pool="--pool" in sys.argv)
+    main(sys.argv[1] if len(sys.argv) > 1 else "")

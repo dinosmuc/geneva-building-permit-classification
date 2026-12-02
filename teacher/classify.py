@@ -4,11 +4,11 @@
     uv run python teacher/classify.py data/teacher/pool.csv data/teacher/pool.json
 
 The input is a CSV with a description column. The output keeps every input column and adds the
-teacher's category (null when the model gave no valid answer) and the tokens its request used.
-Only the description is sent, and each distinct description once; a repeated description shows
-the same answer and tokens. The output is saved as the run goes and a rerun skips what it
-already holds, so an interrupted run carries on where it stopped. At the end the run prints the
-tokens and the cost of the whole output.
+teacher's category (one of the eight, UNDETERMINED when it is not sure of any, null when the
+model gave no valid answer) and the tokens its request used. Only the description is sent, and each
+distinct description once; a repeated description shows the same answer and tokens. The output
+is saved as the run goes and a rerun skips what it already holds, so an interrupted run carries
+on where it stopped. At the end the run prints the categories, the tokens and the cost.
 """
 
 import json
@@ -33,7 +33,7 @@ SAVE_EVERY = 500
 
 
 class Answer(BaseModel):
-    category: Literal["AFF", "AGR", "AGV", "EQU", "NOU", "PI", "REN", "VIL"]
+    category: Literal["AFF", "AGR", "AGV", "EQU", "NOU", "PI", "REN", "VIL", "UNDETERMINED"]
 
 
 def load_env():
@@ -99,11 +99,13 @@ def main(source, target):
         pool.shutdown(cancel_futures=True)  # on an error or Ctrl+C, send nothing more
         save(records, answers, target)
 
-    tokens = pd.DataFrame(list(answers.values())).reindex(columns=USAGE).sum()
+    table = pd.DataFrame(list(answers.values()))
+    tokens = table.reindex(columns=USAGE).sum()
     cost = sum(tokens[name] * PRICES[name] for name in USAGE) / 1e6
-    print(f"saved {target}")
-    print(tokens.astype(int).to_string())
     per_1000 = cost / len(answers) * 1000
+    print(f"saved {target}")
+    print(table["category"].value_counts(dropna=False).to_string())
+    print(tokens.astype(int).to_string())
     print(f"cost ${cost:.2f} for {len(answers)} descriptions, ${per_1000:.2f} per 1,000")
 
 
