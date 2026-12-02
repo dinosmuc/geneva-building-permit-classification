@@ -10,6 +10,7 @@ from geneva_permits import (
     curves,
     evaluate,
     holdout,
+    order,
     predict,
     preprocess,
     source,
@@ -72,6 +73,12 @@ def train_camembert(args):
     print(results.to_string())
 
 
+def train_order(args):
+    results = order.run_order()
+    print("training order: validation scores of the final models")
+    print(results.to_string())
+
+
 def evaluate_test(args):
     table = holdout.run_test()
     level = evaluate.BOOTSTRAP["level"]
@@ -126,6 +133,9 @@ def build_parser():
         help="pilot: learning rates; main: 9 runs; curves: the 10%% and 30%% draws",
     )
     transformer.set_defaults(handler=train_camembert)
+    actions.add_parser(
+        "order", help="the training-order experiment: every condition and seed"
+    ).set_defaults(handler=train_order)
 
     evaluation = areas.add_parser("evaluate", help="the pre-registered test, scored once")
     actions = evaluation.add_subparsers(dest="action", required=True)

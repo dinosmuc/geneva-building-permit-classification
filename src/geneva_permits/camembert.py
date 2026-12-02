@@ -135,6 +135,42 @@ def predict(model, loader, device, precision):
     return [CLASSES[i] for i in logits(model, loader, device, precision).argmax(-1).tolist()]
 
 
+def training_tools(model, learning_rate, steps, settings, device):
+    """AdamW, its warm-up and decay schedule over steps, and the fp16 gradient scaler."""
+    optimizer = torch.optim.AdamW(
+        model.parameters(),
+        lr=learning_rate,
+        betas=tuple(settings["adam_betas"]),
+        eps=settings["adam_epsilon"],
+        weight_decay=settings["weight_decay"],
+    )
+    scheduler = get_scheduler(
+        settings["schedule"], optimizer, round(settings["warmup_ratio"] * steps), steps
+    )
+    scaler = torch.amp.GradScaler(
+        device.type, enabled=mixed_precision(device, settings["precision"])
+    )
+    return optimizer, scheduler, scaler
+
+
+def update(model, batch, loss_fn, tools, settings, device):
+    """One optimization step on a batch; its loss."""
+    optimizer, scheduler, scaler = tools
+    batch = {k: v.to(device) for k, v in batch.items()}
+    labels = batch.pop("labels")
+    with autocast(device, settings["precision"]):
+        logits = model(**batch).logits
+    loss = loss_fn(logits.float(), labels)
+    scaler.scale(loss).backward()
+    scaler.unscale_(optimizer)
+    torch.nn.utils.clip_grad_norm_(model.parameters(), settings["max_grad_norm"])
+    scaler.step(optimizer)
+    scaler.update()
+    scheduler.step()
+    optimizer.zero_grad()
+    return loss.item()
+
+
 def stored_run(weighting, seed, identity=None):
     """The id of the current main run (identity.current_runs) of a weighting and seed."""
     main = camembert_runs(SELECTION, MAIN, identity)
@@ -169,38 +205,14 @@ def fit(model, tokenizer, train, validation, weighting, learning_rate, settings,
     train_loader = batches(tokenizer, train, settings, shuffle=True)
     validation_loader = batches(tokenizer, validation, settings)
     steps = settings["epochs"] * len(train_loader)
-    optimizer = torch.optim.AdamW(
-        model.parameters(),
-        lr=learning_rate,
-        betas=tuple(settings["adam_betas"]),
-        eps=settings["adam_epsilon"],
-        weight_decay=settings["weight_decay"],
-    )
-    scheduler = get_scheduler(
-        settings["schedule"], optimizer, round(settings["warmup_ratio"] * steps), steps
-    )
-    scaler = torch.amp.GradScaler(
-        device.type, enabled=mixed_precision(device, settings["precision"])
-    )
+    tools = training_tools(model, learning_rate, steps, settings, device)
     loss_fn = torch.nn.CrossEntropyLoss(weight=loss_weights(train["label"], weighting, device))
     kept = None
     for epoch in range(1, settings["epochs"] + 1):
         model.train()
         total_loss = 0.0
         for batch in train_loader:
-            batch = {k: v.to(device) for k, v in batch.items()}
-            labels = batch.pop("labels")
-            with autocast(device, settings["precision"]):
-                logits = model(**batch).logits
-            loss = loss_fn(logits.float(), labels)
-            scaler.scale(loss).backward()
-            scaler.unscale_(optimizer)
-            torch.nn.utils.clip_grad_norm_(model.parameters(), settings["max_grad_norm"])
-            scaler.step(optimizer)
-            scaler.update()
-            scheduler.step()
-            optimizer.zero_grad()
-            total_loss += loss.item()
+            total_loss += update(model, batch, loss_fn, tools, settings, device)
         predictions = predict(model, validation_loader, device, settings["precision"])
         summary, _ = scores(validation["label"], predictions)
         mlflow.log_metrics(
