@@ -81,7 +81,7 @@ training:
   adam_betas: [0.9, 0.999]
   adam_epsilon: 1.0e-6
   max_grad_norm: 1.0
-  conditions: [o_only, mixed, p_then_o, o_then_p]
+  conditions: [o_only, mixed, p_then_o, o_then_p, p_then_o_restart]
 
 research:
   passes: 3
@@ -114,8 +114,16 @@ evaluation:
     secondary_comparisons:
       - [linearsvc B medium, linearsvc A medium]
       - [linearsvc B medium, linearsvc B none]
-  primary_partition: test_recent_text_disjoint
-  primary_contrast: [p_then_o, mixed]
+  order_test:                         # research scope, sections 5 and 6: scored once, after all runs
+    partitions: [test_recent, test_historical]  # test_recent primary; 2013 a secondary diagnostic
+    primary_contrast: [p_then_o, mixed]
+    secondary_contrasts:
+      - [mixed, o_only]
+      - [p_then_o, o_only]
+      - [o_then_p, o_only]
+      - [p_then_o, o_then_p]
+      - [p_then_o_restart, o_only]
+      - [p_then_o_restart, p_then_o]
   text_disjoint_against: [train_original, pool_accepted, validation]
 
 prediction:

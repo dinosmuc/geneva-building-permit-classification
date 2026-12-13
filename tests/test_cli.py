@@ -21,6 +21,7 @@ from geneva_permits import cli, source
         (["train", "camembert", "curves"], cli.train_camembert),
         (["train", "order"], cli.train_order),
         (["evaluate", "test"], cli.evaluate_test),
+        (["evaluate", "order"], cli.evaluate_order),
         (["predict", "construction d'une villa"], cli.predict_description),
     ],
 )
