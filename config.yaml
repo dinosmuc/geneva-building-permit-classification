@@ -83,6 +83,11 @@ training:
   max_grad_norm: 1.0
   conditions: [o_only, mixed, p_then_o, o_then_p]
 
+research:
+  passes: 3
+  p_excluded_classes: [AFF]
+  validation_points: 10
+
 evaluation:
   primary_metric: macro_f1
   test_policy: once
@@ -125,3 +130,4 @@ paths:
   results: results
   figures: results/figures
   annotations: data/annotations
+  teacher: data/teacher
