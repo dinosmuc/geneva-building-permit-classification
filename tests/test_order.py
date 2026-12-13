@@ -65,6 +65,7 @@ def test_sequential_conditions_run_one_source_after_the_other():
 
 def test_the_restart_keeps_the_batches_of_p_then_o_and_splits_them_by_source():
     assert batches("p_then_o_restart") == batches("p_then_o")
+    assert batches("o_then_p_restart") == batches("o_then_p")
     order_ = order.batch_order("p_then_o_restart", 10, 5, ORDER, 13)
     assert order.stage_lengths("p_then_o_restart", order_) == [4, 6]
     assert order.stage_lengths("p_then_o", order_) == [10]
