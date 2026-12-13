@@ -16,11 +16,15 @@ The pilot project's trained model is a previous experimental result. The researc
 
 Dataset O contains descriptions with original administrative labels from the training partition, currently 30,782 records filed through 2010. Dataset P contains existing unlabelled descriptions that receive accepted categories from an LLM teacher.
 
-The current candidate pool for P contains 58,482 records filed during 2014–2026. These are real descriptions rather than generated text. The final size and class composition of P depend on annotation outcomes and any declared sampling scope.
+The candidate pool for P contains 58,482 records filed during 2014–2026, with 31,952 distinct descriptions. These are real descriptions rather than generated text.
 
-The teacher's category decisions are based on the descriptions and defined label meanings. Assigned categories, ambiguity, insufficient information and out-of-scope cases are distinct outcomes. AM remains outside the eight-category task rather than becoming another target category or being forced into an existing one.
+The teacher is Claude Sonnet 5.5 (`claude-sonnet-5-5`, effort medium), prompted with `teacher/prompt.md` and called through `teacher/classify.py` (SHA-256 `e99716ee…` and `b08e8b9d…`). It reads one description at a time, together with the register's official definitions of the eight categories, and answers with one of them, or with UNDETERMINED when it is not sure of any. Ambiguous, insufficiently informative and out-of-scope descriptions, AM-type operations included, therefore receive no label rather than being forced into a category. The prompt adds one register-practice rule, derived from the training partition only (`notebooks/05_teacher_installations.ipynb`): an application that only installs solar panels, a heat pump or geothermal probes on a private property is filed as PI. The model's sampling cannot be fixed, and repeated pilot runs gave identical answers for 92–98% of descriptions, so P comes from one frozen run.
 
-Teacher identity, prompt version and acceptance policy define the annotation procedure. A separately reviewed sample supports assessment of label quality and unresolved cases. The original administrative annotations are imperfect references, and the earlier AI-assisted qualitative review is distinct from independent human assessment.
+The prompt was developed on a stratified pilot of 730 validation records (100 per category, all 30 AFF) through five prompt versions and one comparison with Claude Opus 5.5; all versions are reported. On the 2,064 validation records never used in development, the frozen teacher labels 57% of the records, and 79% of those labels (95% interval 76–82%) agree with the administrative labels. AFF is the exception: only 22% of the teacher's AFF labels on validation are AFF, most of the others being REN.
+
+The acceptance policy follows from these validation results and is fixed before any training. P keeps the teacher's labels for seven categories and excludes UNDETERMINED and AFF, so AFF is learned from O only. P holds each distinct description once, because a repeated description carries the teacher's single answer rather than an independent decision. P therefore contains 14,747 descriptions.
+
+Teacher identity, prompt version and acceptance policy define the annotation procedure. A separately reviewed sample of pool labels supports assessment of label quality on the 2014–2026 descriptions. The original administrative annotations are imperfect references, and the earlier AI-assisted qualitative review is distinct from independent human assessment.
 
 ## 4. Training arrangements
 
@@ -53,6 +57,6 @@ Analysis across filing periods, sources, dossier types and description character
 
 The contribution is empirical evidence about training-order effects in a real administrative NLP application. Positive, negative and inconclusive effects all contribute to the answer.
 
-Original and LLM-labelled examples differ in time, source and content as well as annotation method. Consequently, the study concerns the ordering of these particular supervision sources rather than a pure causal effect of label noise. The recent labelled test is also selective, so its scores do not establish accuracy across the entire unlabelled population.
+Original and LLM-labelled examples differ in time, source and content as well as annotation method. Consequently, the study concerns the ordering of these particular supervision sources rather than a pure causal effect of label noise. The recent labelled test is also selective, so its scores do not establish accuracy across the entire unlabelled population. The teacher's quality is measured on 2011–2012 descriptions, and its register-practice rule on 1996–2010 practice; heat pumps, which appear in 3,625 pool descriptions but only 72 training records, may follow a practice after 2014 that cannot be checked without the test labels.
 
 The research outcome comprises the controlled comparison, annotation-quality evidence and reproducible experimental artifacts. Its scope is the Geneva classification study and its extension of the pilot implementation.
