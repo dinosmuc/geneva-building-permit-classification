@@ -3,6 +3,7 @@ name = "geneva-building-permit-classification"
 version = "1.0.1"
 requires-python = ">=3.14,<3.15"
 dependencies = [
+    "anthropic>=2.14.0",
     "fr-core-news-md",
     "httpx>=0.28.1",
     "huggingface-hub>=1.33.0",
